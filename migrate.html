@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>迁移旧记录</title>
+<style>
+:root{--bg:#0d0f16;--ink:#e9ebf2;--muted:#98a0b3;--line:#2a3040;--accent:#7c86ff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:15px/1.7 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;display:flex;justify-content:center;padding:40px 18px}
+main{width:min(680px,100%)}
+h1{font:600 24px/1.4 "Songti SC","SimSun",serif;letter-spacing:.08em;margin:0 0 6px}
+p{margin:0 0 14px;color:var(--muted)}
+.card{border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:14px 0;background:#12151f}
+h2{font-size:15px;margin:0 0 8px;color:var(--ink)}
+code,pre{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+pre{background:#0a0c12;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;white-space:pre-wrap;word-break:break-all;color:#c3cbe0}
+input[type=file]{display:block;margin:10px 0;color:var(--ink)}
+button{font:inherit;padding:10px 18px;border-radius:8px;border:1px solid var(--line);background:var(--ink);color:#0d0f16;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+#status{min-height:1.6em;color:var(--accent);margin-top:10px;white-space:pre-line}
+a{color:var(--accent)}
+.hint{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <h1>迁移旧记录</h1>
+  <p>把旧网页里的聊天记录、记忆、左见/林创的进度搬到新网页。数据只在你自己的浏览器里转，不经过网络。</p>
+
+  <div class="card">
+    <h2>第 1 步 · 从旧网页导出</h2>
+    <p class="hint">打开旧网页，按 F12 → Console，粘贴下面这段回车，会下载一个 <code>lsolo-backup.json</code>：</p>
+    <pre id="snippet">(function(){var o={};for(var i=0;i&lt;localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf('lsolo:')===0)o[k]=localStorage.getItem(k);}var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download='lsolo-backup.json';a.click();})();</pre>
+    <p class="hint">如果旧网页和新网页是同一个网址，直接换 <code>index.html</code> 就行，不用迁移。</p>
+  </div>
+
+  <div class="card">
+    <h2>第 2 步 · 在新网页这一侧导入</h2>
+    <p class="hint">本页必须和新网页放在同一个网址下（和 <code>index.html</code> 同目录）。选择刚才下载的文件：</p>
+    <input type="file" id="file" accept=".json,application/json">
+    <div id="summary" class="hint"></div>
+    <button id="go" disabled>导入并打开新网页</button>
+    <div id="status" role="status"></div>
+  </div>
+
+  <p class="hint">导入会覆盖本网址下现有的同名记录。导入完成后，旧网页里的 API key 也会一起带过来；新网页需要 hcnsec 的 key 和模型名，进去时改一下即可。</p>
+</main>
+<script>
+var file = document.getElementById('file');
+var go = document.getElementById('go');
+var status = document.getElementById('status');
+var summary = document.getElementById('summary');
+var data = null;
+
+function fmt(k){
+  try{
+    var v = JSON.parse(data[k]);
+    if(k === 'lsolo:chat') return '聊天 ' + (v.messages || []).length + ' 条';
+    if(k === 'lsolo:auto') return '记忆 ' + String(v.text || '').length + ' 字';
+    if(k === 'lsolo:zj') return '两条支线进度';
+    if(k === 'lsolo:profile') return '名字与 key';
+    if(k === 'lsolo:touch') return '触摸计数';
+  }catch(e){ return '（无法解析）'; }
+  return '';
+}
+
+file.addEventListener('change', function(){
+  var f = file.files && file.files[0];
+  if(!f){ return; }
+  f.text().then(function(t){
+    try{ data = JSON.parse(t); }catch(e){ data = null; status.textContent = '不是有效的 JSON 文件。'; return; }
+    var keys = Object.keys(data).filter(function(k){ return k.indexOf('lsolo:') === 0; });
+    if(!keys.length){ data = null; status.textContent = '文件里没有 lsolo: 开头的记录，可能选错了。'; return; }
+    summary.textContent = '将导入：' + keys.map(function(k){ return k + '（' + fmt(k) + '）'; }).join('\n');
+    status.textContent = '';
+    go.disabled = false;
+  }).catch(function(){ status.textContent = '读取文件失败。'; });
+});
+
+go.addEventListener('click', function(){
+  if(!data) return;
+  var keys = Object.keys(data).filter(function(k){ return k.indexOf('lsolo:') === 0; });
+  var n = 0;
+  keys.forEach(function(k){
+    try{ localStorage.setItem(k, String(data[k])); n++; }catch(e){}
+  });
+  status.textContent = '已写入 ' + n + ' 项，正在打开新网页…';
+  setTimeout(function(){ location.href = 'index.html'; }, 600);
+});
+</script>
+</body>
+</html>
